@@ -1,0 +1,15 @@
+{
+	"required": true,
+	"package": "name.pepegit.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ActivityScreenMixin",
+		"DiamondOreTrackingMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

@@ -1,0 +1,44 @@
+{
+	"schemaVersion": 1,
+	"id": "pepegit",
+	"version": "1.0.0",
+	"name": "PepeGit",
+	"description": "GitHub-like activity calendars for 2026 and 2027 in the menu and pause screen. Visiting pepeland and mining diamond ore colors the days green.",
+	"authors": [
+		"fixwery"
+	],
+	"contact": {
+		"homepage": "https://pepeland.net/",
+		"sources": ""
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/pepegit/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"name.pepegit.PepeGit"
+		],
+		"client": [
+			"name.pepegit.client.PepeGitClient"
+		],
+		"modmenu": [
+			"name.pepegit.client.PepeGitModMenu"
+		]
+	},
+	"mixins": [
+		"pepegit.mixins.json",
+		{
+			"config": "pepegit.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": ">=0.163.0"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}
