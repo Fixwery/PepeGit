@@ -21,7 +21,10 @@ public final class Pepeland {
 
 	public static void registerEvents() {
 		ClientPlayConnectionEvents.JOIN.register(Pepeland::onJoin);
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> connected = false);
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			connected = false;
+			ActivityTracker.flush();
+		});
 	}
 
 	private static void onJoin(ClientPacketListener handler, PacketSender sender, Minecraft client) {

@@ -109,7 +109,10 @@ public final class ActivityCalendarRenderer {
 		int iconY = b.y + b.padding;
 		extractor.blit(RenderPipelines.GUI_TEXTURED, LOGO, iconX, iconY,
 				LOGO_U, LOGO_V, iconWidth, iconHeight, LOGO_UW, LOGO_VH, LOGO_TEX_SIZE, LOGO_TEX_SIZE, -1);
-		drawGradientText(screen, extractor, "PepeGit", iconX + iconWidth + 3, b.y + b.padding);
+		int titleX = iconX + iconWidth + 3;
+		drawGradientText(screen, extractor, "PepeGit", titleX, b.y + b.padding);
+		extractor.text(screen.getFont(), "· " + ActivityConfig.mode.label,
+				titleX + font.width("PepeGit") + 4, b.y + b.padding, 0xFF8B949E);
 
 		for (int i = 0; i < YEARS.length; i++) {
 			int year = YEARS[i];
@@ -134,7 +137,8 @@ public final class ActivityCalendarRenderer {
 				int x = gridX + column * b.step;
 				int y = gridY + row * b.step;
 
-				extractor.fill(x, y, x + b.cell, y + b.cell, colors[ActivityTracker.level(day)]);
+				extractor.fill(x, y, x + b.cell, y + b.cell,
+						colors[ActivityTracker.level(day, ActivityConfig.mode)]);
 				if (ActivityConfig.outlineToday && day.equals(LocalDate.now())) {
 					// outline() takes x, y, width, height - not x2/y2.
 					extractor.outline(x - 1, y - 1, b.cell + 2, b.cell + 2, 0xFFFFFFFF);
@@ -157,16 +161,13 @@ public final class ActivityCalendarRenderer {
 		drawResizeHandle(extractor, b, handleHovered);
 
 		if (hoveredDay != null) {
-			int ore = ActivityTracker.ore(hoveredDay);
-			String status = ActivityTracker.visited(hoveredDay)
-					? "pepeland visit, " + ore + " diamond ore"
-					: "No activity";
 			extractor.setTooltipForNextFrame(
-					Component.literal(hoveredDay.format(DATE_FORMAT) + " - " + status), mouseX, mouseY);
+					Component.literal(hoveredDay.format(DATE_FORMAT) + " - "
+							+ ActivityTracker.describe(hoveredDay, ActivityConfig.mode)), mouseX, mouseY);
 		} else if (handleHovered || resizing) {
 			extractor.setTooltipForNextFrame(Component.literal("Drag corner to resize"), mouseX, mouseY);
 		} else if (isInside(b, mouseX, mouseY) && (dragging || lastLeftPressed)) {
-			extractor.setTooltipForNextFrame(Component.literal("Drag panel to move"), mouseX, mouseY);
+			extractor.setTooltipForNextFrame(Component.literal("Drag to move · M switches mode"), mouseX, mouseY);
 		}
 	}
 

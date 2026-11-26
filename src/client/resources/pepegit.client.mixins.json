@@ -3,8 +3,7 @@
 	"package": "name.pepegit.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"ActivityScreenMixin",
-		"DiamondOreTrackingMixin"
+		"ActivityScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

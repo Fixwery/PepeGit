@@ -12,6 +12,25 @@ import name.pepegit.PepeGit;
 
 /** Client-side settings for the activity calendars. */
 public final class ActivityConfig {
+	/** What makes a day green in the calendar. */
+	public enum ActivityMode {
+		ORE("Diamond ore"),
+		TIME("Time"),
+		BLOCKS("Blocks"),
+		COMBINED("Combined");
+
+		public final String label;
+
+		ActivityMode(String label) {
+			this.label = label;
+		}
+
+		public ActivityMode next() {
+			ActivityMode[] values = values();
+			return values[(ordinal() + 1) % values.length];
+		}
+	}
+
 	/** Fixed level colors: empty, visit, 1-3 ore, 4-9 ore, 10+ ore. */
 	public static final int[] LEVEL_COLORS = {
 		0xFF161B22,
@@ -24,6 +43,7 @@ public final class ActivityConfig {
 	public static final int ACCENT_A = 0xFF00FFD6;
 	public static final int ACCENT_B = 0xFF449172;
 
+	public static ActivityMode mode = ActivityMode.ORE;
 	public static int cellSize = 8;
 	public static int cornerRadius = 6;
 	public static int offsetX = 8;
@@ -51,6 +71,7 @@ public final class ActivityConfig {
 			return;
 		}
 		Map<String, String> values = new LinkedHashMap<>();
+		values.put("mode", mode.name());
 		values.put("cellSize", Integer.toString(cellSize));
 		values.put("cornerRadius", Integer.toString(cornerRadius));
 		values.put("offsetX", Integer.toString(offsetX));
@@ -70,6 +91,7 @@ public final class ActivityConfig {
 	}
 
 	public static synchronized void reset() {
+		mode = ActivityMode.ORE;
 		cellSize = 8;
 		cornerRadius = 6;
 		offsetX = 8;
@@ -79,6 +101,12 @@ public final class ActivityConfig {
 		showInPause = true;
 		outlineToday = true;
 		save();
+	}
+
+	public static synchronized ActivityMode cycleMode() {
+		mode = mode.next();
+		save();
+		return mode;
 	}
 
 	private static void load() {
@@ -98,6 +126,13 @@ public final class ActivityConfig {
 				String key = trimmed.substring(0, separator).trim();
 				String value = trimmed.substring(separator + 1).trim();
 				switch (key) {
+					case "mode" -> {
+						try {
+							mode = ActivityMode.valueOf(value.toUpperCase(java.util.Locale.ROOT));
+						} catch (IllegalArgumentException ignored) {
+							// Keep the current mode for an unknown value.
+						}
+					}
 					case "cellSize" -> cellSize = parseInt(value, cellSize, 2, 16);
 					case "cornerRadius" -> cornerRadius = parseInt(value, cornerRadius, 0, 12);
 					case "offsetX" -> offsetX = parseInt(value, offsetX, 0, 4096);

@@ -13,16 +13,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import name.pepegit.PepeGit;
+import name.pepegit.client.ActivityConfig.ActivityMode;
 
 /**
- * Stores one row per day: how many diamond ore the player broke on pepeland.
+ * Stores one row per day: diamond ore mined, blocks broken and seconds spent on pepeland.
  * The file lives next to the other client settings: config/pepegit/activity.txt
  */
 public final class ActivityTracker {
 	private static final Map<LocalDate, Integer> ORE_BY_DAY = new ConcurrentHashMap<>();
+	private static final Map<LocalDate, Integer> BLOCKS_BY_DAY = new ConcurrentHashMap<>();
+	private static final Map<LocalDate, Integer> SECONDS_BY_DAY = new ConcurrentHashMap<>();
 	private static final Set<LocalDate> VISITED_DAYS = ConcurrentHashMap.newKeySet();
 	private static Path saveFile;
 	private static long lastLoadedTime = -1L;
+	private static long pendingNanos;
+	private static long unsavedSeconds;
 
 	private ActivityTracker() {
 	}
@@ -60,14 +65,51 @@ public final class ActivityTracker {
 		VISITED_DAYS.add(today);
 		// Keep a zero-count row so a visit-only day survives a restart/update.
 		ORE_BY_DAY.putIfAbsent(today, 0);
+		BLOCKS_BY_DAY.putIfAbsent(today, 0);
+		SECONDS_BY_DAY.putIfAbsent(today, 0);
 		save();
 	}
 
-	public static void addDiamondOre() {
+	/** Records a block broken on pepeland; diamond ore is also counted separately. */
+	public static void recordBlockBreak(boolean diamondOre) {
 		ensureInitialized();
 		LocalDate today = LocalDate.now();
 		VISITED_DAYS.add(today);
-		ORE_BY_DAY.merge(today, 1, Integer::sum);
+		BLOCKS_BY_DAY.merge(today, 1, Integer::sum);
+		if (diamondOre) {
+			ORE_BY_DAY.merge(today, 1, Integer::sum);
+		}
+		save();
+	}
+
+	/** Accumulates time spent on pepeland. Saving happens once every few seconds. */
+	public static synchronized void addPlaytime(long nanos) {
+		if (nanos <= 0L) {
+			return;
+		}
+		pendingNanos += nanos;
+		long seconds = pendingNanos / 1_000_000_000L;
+		if (seconds <= 0L) {
+			return;
+		}
+		pendingNanos -= seconds * 1_000_000_000L;
+		ensureInitialized();
+		LocalDate today = LocalDate.now();
+		VISITED_DAYS.add(today);
+		SECONDS_BY_DAY.merge(today, (int) Math.min(seconds, Integer.MAX_VALUE), Integer::sum);
+		unsavedSeconds += seconds;
+		if (unsavedSeconds >= 5L) {
+			flush();
+		}
+	}
+
+	/** Writes any accumulated playtime immediately (on disconnect, for example). */
+	public static synchronized void flush() {
+		if (saveFile == null) {
+			return;
+		}
+		pendingNanos = 0L;
+		unsavedSeconds = 0L;
 		save();
 	}
 
@@ -75,15 +117,32 @@ public final class ActivityTracker {
 		return ORE_BY_DAY.getOrDefault(day, 0);
 	}
 
+	public static int blocks(LocalDate day) {
+		return BLOCKS_BY_DAY.getOrDefault(day, 0);
+	}
+
+	public static int seconds(LocalDate day) {
+		return SECONDS_BY_DAY.getOrDefault(day, 0);
+	}
+
 	public static boolean visited(LocalDate day) {
 		return VISITED_DAYS.contains(day);
 	}
 
-	/** 0 = empty, 1 = visited, 2-4 = more and more diamond ore. */
-	public static int level(LocalDate day) {
+	/** Greenness level 0-4 for the selected mode. */
+	public static int level(LocalDate day, ActivityMode mode) {
 		if (!visited(day)) {
 			return 0;
 		}
+		return switch (mode) {
+			case ORE -> oreLevel(day);
+			case TIME -> timeLevel(day);
+			case BLOCKS -> blocksLevel(day);
+			case COMBINED -> combinedLevel(day);
+		};
+	}
+
+	private static int oreLevel(LocalDate day) {
 		int ore = ore(day);
 		if (ore <= 0) {
 			return 1;
@@ -97,6 +156,74 @@ public final class ActivityTracker {
 		return 4;
 	}
 
+	private static int timeLevel(LocalDate day) {
+		long minutes = seconds(day) / 60L;
+		if (minutes <= 0) {
+			return 1;
+		}
+		if (minutes < 15) {
+			return 2;
+		}
+		if (minutes < 60) {
+			return 3;
+		}
+		return 4;
+	}
+
+	private static int blocksLevel(LocalDate day) {
+		int blocks = blocks(day);
+		if (blocks <= 0) {
+			return 1;
+		}
+		if (blocks < 20) {
+			return 2;
+		}
+		if (blocks < 60) {
+			return 3;
+		}
+		return 4;
+	}
+
+	private static int combinedLevel(LocalDate day) {
+		double score = seconds(day) / 60.0 + blocks(day);
+		if (score <= 0.0) {
+			return 1;
+		}
+		if (score < 15.0) {
+			return 2;
+		}
+		if (score < 60.0) {
+			return 3;
+		}
+		return 4;
+	}
+
+	/** Short tooltip text for the selected mode. */
+	public static String describe(LocalDate day, ActivityMode mode) {
+		if (!visited(day)) {
+			return "No activity";
+		}
+		int ore = ore(day);
+		int blocks = blocks(day);
+		int seconds = seconds(day);
+		return switch (mode) {
+			case ORE -> "pepeland visit, " + ore + " diamond ore";
+			case TIME -> "pepeland visit, " + formatDuration(seconds) + " on server";
+			case BLOCKS -> "pepeland visit, " + blocks + " blocks broken";
+			case COMBINED -> "pepeland visit, " + formatDuration(seconds)
+					+ ", " + blocks + " blocks (" + ore + " diamond ore)";
+		};
+	}
+
+	private static String formatDuration(int seconds) {
+		int minutes = seconds / 60;
+		int hours = minutes / 60;
+		if (hours > 0) {
+			return hours + "h " + (minutes % 60) + "m";
+		}
+		return minutes + "m " + (seconds % 60) + "s";
+	}
+
 	private static void ensureInitialized() {
 		if (saveFile == null) {
 			init(new File("."));
@@ -108,6 +235,8 @@ public final class ActivityTracker {
 			return;
 		}
 		ORE_BY_DAY.clear();
+		BLOCKS_BY_DAY.clear();
+		SECONDS_BY_DAY.clear();
 		VISITED_DAYS.clear();
 		try {
 			for (String line : Files.readAllLines(saveFile, StandardCharsets.UTF_8)) {
@@ -121,9 +250,15 @@ public final class ActivityTracker {
 				}
 				try {
 					LocalDate day = LocalDate.parse(trimmed.substring(0, separator).trim());
-					int count = Integer.parseInt(trimmed.substring(separator + 1).trim());
+					String[] values = trimmed.substring(separator + 1).trim().split(",", -1);
+					int ore = parseCount(values[0]);
+					// Old files only stored ore; each ore block is also a broken block.
+					int blocks = values.length > 1 ? parseCount(values[1]) : ore;
+					int seconds = values.length > 2 ? parseCount(values[2]) : 0;
 					VISITED_DAYS.add(day);
-					ORE_BY_DAY.put(day, Math.max(0, count));
+					ORE_BY_DAY.put(day, ore);
+					BLOCKS_BY_DAY.put(day, blocks);
+					SECONDS_BY_DAY.put(day, seconds);
 				} catch (RuntimeException ignored) {
 					// Skip a broken line instead of losing the whole calendar.
 				}
@@ -137,6 +272,10 @@ public final class ActivityTracker {
 		}
 	}
 
+	private static int parseCount(String text) {
+		return Math.max(0, Integer.parseInt(text.trim()));
+	}
+
 	private static synchronized void save() {
 		if (saveFile == null) {
 			return;
@@ -144,8 +283,9 @@ public final class ActivityTracker {
 		try {
 			Files.createDirectories(saveFile.getParent());
 			List<String> lines = new ArrayList<>();
-			lines.add("# yyyy-MM-dd=number of diamond ore mined on pepeland");
-			ORE_BY_DAY.keySet().stream().sorted().forEach(day -> lines.add(day + "=" + ore(day)));
+			lines.add("# yyyy-MM-dd=diamond ore,blocks broken,seconds on pepeland");
+			VISITED_DAYS.stream().sorted().forEach(day -> lines.add(day + "="
+					+ ore(day) + "," + blocks(day) + "," + seconds(day)));
 			Files.write(saveFile, lines, StandardCharsets.UTF_8);
 			lastLoadedTime = Files.getLastModifiedTime(saveFile).toMillis();
 		} catch (IOException e) {

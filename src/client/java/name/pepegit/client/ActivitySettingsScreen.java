@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 /** In-game settings panel with editable numeric values for the activity calendars. */
 public class ActivitySettingsScreen extends Screen {
 	private static final int PANEL_WIDTH = 360;
-	private static final int PANEL_HEIGHT = 220;
+	private static final int PANEL_HEIGHT = 244;
 	private static final int FIELD_WIDTH = 150;
 
 	private final Screen parent;
@@ -37,11 +37,17 @@ public class ActivitySettingsScreen extends Screen {
 		addNumberField(fieldX, rowY + 48, "Opacity %", ActivityConfig.opacity, 15, 100,
 				value -> ActivityConfig.opacity = value);
 
-		addToggle(fieldX, rowY + 72, "Main menu", () -> ActivityConfig.showInMenu,
+		Button modeButton = Button.builder(Component.literal("Mode: " + ActivityConfig.mode.label), button -> {
+			ActivityConfig.ActivityMode mode = ActivityConfig.cycleMode();
+			button.setMessage(Component.literal("Mode: " + mode.label));
+		}).pos(fieldX, rowY + 72).size(FIELD_WIDTH, 18).build();
+		addRenderableWidget(modeButton);
+
+		addToggle(fieldX, rowY + 96, "Main menu", () -> ActivityConfig.showInMenu,
 				value -> ActivityConfig.showInMenu = value);
-		addToggle(fieldX, rowY + 96, "Pause menu", () -> ActivityConfig.showInPause,
+		addToggle(fieldX, rowY + 120, "Pause menu", () -> ActivityConfig.showInPause,
 				value -> ActivityConfig.showInPause = value);
-		addToggle(fieldX, rowY + 120, "Today outline", () -> ActivityConfig.outlineToday,
+		addToggle(fieldX, rowY + 144, "Today outline", () -> ActivityConfig.outlineToday,
 				value -> ActivityConfig.outlineToday = value);
 
 		addRenderableWidget(Button.builder(Component.literal("Reset"), button -> {
@@ -68,11 +74,12 @@ public class ActivitySettingsScreen extends Screen {
 		for (int i = 0; i < labels.length; i++) {
 			extractor.text(this.font, labels[i], labelX, this.rowY + 5 + i * 24, 0xFFB9C1CB);
 		}
+		extractor.text(this.font, "Color mode", labelX, this.rowY + 77, 0xFFB9C1CB);
 		String[] toggles = { "Main menu", "Pause menu", "Today outline" };
 		for (int i = 0; i < toggles.length; i++) {
-			extractor.text(this.font, toggles[i], labelX, this.rowY + 77 + i * 24, 0xFFB9C1CB);
+			extractor.text(this.font, toggles[i], labelX, this.rowY + 101 + i * 24, 0xFFB9C1CB);
 		}
-		extractor.text(this.font, "Drag the panel to move it, drag its corner to resize.",
+		extractor.text(this.font, "Drag to move, corner to resize, M to switch mode.",
 				labelX, this.panelY + PANEL_HEIGHT - 46, 0xFF8B949E);
 		super.extractRenderState(extractor, mouseX, mouseY, delta);
 	}
